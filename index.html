@@ -530,11 +530,31 @@
             const dateString = `${yyyy}${mm}${dd}`;
             
             a.href = url;
-            a.download = `瘋狂離子實驗室_8上6-4化合物_${dateString}.json`;
+            a.download = `瘋狂離子實驗室_${dateString}.json`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
+        }
+
+        function saveProgress() {
+            const data = { xp, m1_zonesCompleted, m2_zonesCompleted };
+            localStorage.setItem('ionLabProgress', JSON.stringify(data));
+        }
+
+        function loadProgress() {
+            const savedData = localStorage.getItem('ionLabProgress');
+            if (savedData) {
+                try {
+                    const data = JSON.parse(savedData);
+                    xp = data.xp || 0;
+                    m1_zonesCompleted = data.m1_zonesCompleted || [false, false];
+                    m2_zonesCompleted = data.m2_zonesCompleted || [false, false, false, false, false];
+                    updateGlobalXPBar();
+                } catch(err) {
+                    console.error("載入紀錄失敗:", err);
+                }
+            }
         }
 
         function importData(event) {
@@ -548,6 +568,7 @@
                     m1_zonesCompleted = data.m1_zonesCompleted || [false, false];
                     m2_zonesCompleted = data.m2_zonesCompleted || [false, false, false, false, false];
                     updateGlobalXPBar();
+                    saveProgress(); // 匯入後自動存入瀏覽器快取
                     
                     // 顯示個簡單的自製提示框代替 alert
                     const fBack = document.getElementById('m1-feedback');
@@ -730,6 +751,7 @@
                     m1_zonesCompleted[m1_currentZoneIndex] = true;
                     xp += 100;
                     updateGlobalXPBar();
+                    saveProgress(); // 過關自動存檔
                 }
                 checkCertificate();
             } else {
@@ -909,6 +931,7 @@
                     m2_zonesCompleted[m2_currentZoneIndex] = true;
                     xp += 100;
                     updateGlobalXPBar();
+                    saveProgress(); // 過關自動存檔
                 }
                 checkCertificate();
             } else {
@@ -962,6 +985,7 @@
         }
 
         window.onload = () => {
+            loadProgress(); // 網頁載入時自動讀取紀錄
             createBubbles();
             // 防止 iOS 雙擊縮放
             document.addEventListener('dblclick', function(event) {

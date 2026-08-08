@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>瘋狂離子實驗室</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #0f172a; /* Slate 900 */
+            color: #e2e8f0; /* Slate 200 */
+            overflow-x: hidden;
+            touch-action: manipulation; /* 增進手機點擊反應 */
+            -webkit-tap-highlight-color: transparent; /* 移除手機點擊閃爍 */
+        }
+        
+        /* 螢光文字效果 (微調粗細以增加清晰度) */
+        .neon-text-green {
+            color: #4ade80;
+            text-shadow: 0 0 2px rgba(74,222,128,0.5), 0 0 6px rgba(34,197,94,0.5);
+            font-weight: 800;
+        }
+        .neon-text-blue {
+            color: #60a5fa;
+            text-shadow: 0 0 2px rgba(96,165,250,0.5), 0 0 6px rgba(59,130,246,0.5);
+        }
+        .neon-text-purple {
+            color: #c084fc;
+            text-shadow: 0 0 2px rgba(192,132,252,0.5), 0 0 6px rgba(168,85,247,0.5);
+        }
+        .neon-text-gold {
+            color: #fbbf24;
+            text-shadow: 0 0 4px rgba(245,158,11,0.5), 0 0 8px rgba(217,119,6,0.5);
+        }
+
+        /* 燒杯動畫背景 */
+        .bubble {
+            position: absolute;
+            background: rgba(74, 222, 128, 0.15);
+            border-radius: 50%;
+            bottom: -20px;
+            animation: rise infinite ease-in;
+        }
+        @keyframes rise {
+            0% { transform: translateY(0) scale(1); opacity: 0.8; }
+            100% { transform: translateY(-100vh) scale(1.5); opacity: 0; }
+        }
+
+        /* 自定義捲軸 */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+
+        .game-panel {
+            background: rgba(30, 41, 59, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid #334155;
+            box-shadow: 0 0 25px rgba(0,0,0,0.6);
+        }
+
+        .btn-lab {
+            transition: all 0.2s;
+            letter-spacing: 0.5px;
+        }
+        .btn-lab:hover:not(:disabled) {
+            transform: translateY(-2px);
+            filter: brightness(1.1);
+        }
+        .btn-lab:active:not(:disabled) {
+            transform: translateY(1px);
+        }
+        .btn-lab:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* 化學式上標/下標處理 */
+        .chem sub { font-size: 0.65em; bottom: -0.25em; }
+        .chem sup { font-size: 0.65em; top: -0.5em; }
+        
+        /* 選項按鈕狀態 */
+        .quiz-opt.correct { background-color: #166534 !important; border-color: #22c55e !important; }
+        .quiz-opt.wrong { background-color: #7f1d1d !important; border-color: #ef4444 !important; }
+
+        /* 證書動畫 */
+        @keyframes stamp-in {
+            0% { transform: scale(3) rotate(-20deg); opacity: 0; }
+            50% { transform: scale(0.8) rotate(-5deg); opacity: 1; }
+            100% { transform: scale(1) rotate(-10deg); opacity: 1; }
+        }
+        .stamp {
+            animation: stamp-in 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+            animation-delay: 0.5s;
+            opacity: 0;
+        }
+
+        /* 經驗值條 */
+        .xp-bar-container {
+            width: 100%;
+            height: 14px;
+            background-color: #0f172a;
+            border-radius: 7px;
+            overflow: hidden;
+            box-shadow: inset 0 1px 4px rgba(0,0,0,0.6);
+        }
+        .xp-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #3b82f6, #c084fc, #fbbf24);
+            transition: width 0.8s ease-out;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center relative p-3 md:p-4">
+
+    <!-- 背景泡泡動畫 -->
+    <div id="bubbles-container" class="fixed inset-0 pointer-events-none z-0 overflow-hidden"></div>
+
+    <!-- 遊戲主畫面 -->
+    <div id="main-menu" class="game-panel z-10 w-full max-w-4xl p-5 md:p-8 rounded-2xl text-center relative flex flex-col h-full md:h-auto">
+        
+        <h1 class="text-3xl md:text-5xl font-black text-slate-100 tracking-wide mt-2">
+            <span class="text-green-400">瘋狂離子</span>實驗室
+        </h1>
+        <h2 class="text-lg md:text-2xl text-purple-400 font-bold mt-2 mb-4 drop-shadow-md">
+            8上 6-4 化合物
+        </h2>
+        
+        <p class="text-sm md:text-base text-slate-300 mb-6 max-w-2xl mx-auto leading-relaxed">
+            歡迎來到地下秘密實驗室！<br class="md:hidden">
+            為了合成終極物質，您必須通過嚴格的戰鬥測試。
+        </p>
+
+        <!-- 總經驗值顯示 -->
+        <div class="mb-6 md:mb-8 max-w-md mx-auto bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-inner w-full">
+            <div class="flex justify-between text-sm md:text-base mb-1.5 font-bold text-slate-200">
+                <span>實驗室戰鬥值 (XP)</span>
+                <span id="global-xp-text" class="text-yellow-400">0 / 700</span>
+            </div>
+            <div class="xp-bar-container">
+                <div id="global-xp-bar" class="xp-bar-fill" style="width: 0%;"></div>
+            </div>
+            <p class="text-xs text-slate-400 mt-2">完成所有 7 個區域以解鎖實驗室最高榮譽</p>
+        </div>
+
+        <!-- 測驗入口按鈕 (手機上採垂直排列) -->
+        <div class="flex flex-col md:flex-row justify-center gap-4 md:gap-6 flex-grow">
+            <button onclick="setupMode1()" class="btn-lab bg-blue-700 shadow-[0_0_15px_rgba(29,78,216,0.4)] text-white px-4 py-5 rounded-xl flex flex-col items-center w-full md:w-1/2">
+                <span class="text-3xl md:text-4xl mb-2">🧪</span>
+                <span class="font-bold text-xl md:text-2xl mb-1">測驗一：離子記憶庫</span>
+                <span class="text-xs md:text-sm font-normal text-blue-200">2區挑戰：價數絕對記憶<br>(錯題需重測至全對)</span>
+            </button>
+            <button onclick="setupMode2()" class="btn-lab bg-purple-700 shadow-[0_0_15px_rgba(126,34,206,0.4)] text-white px-4 py-5 rounded-xl flex flex-col items-center w-full md:w-1/2">
+                <span class="text-3xl md:text-4xl mb-2">⚡</span>
+                <span class="font-bold text-xl md:text-2xl mb-1">測驗二：實戰題庫</span>
+                <span class="text-xs md:text-sm font-normal text-purple-200">5區挑戰：共 50 題闖關<br>(即時詳解、累積經驗值)</span>
+            </button>
+        </div>
+
+        <!-- 匯出/匯入紀錄 -->
+        <div class="mt-8 flex justify-center gap-4 text-sm">
+            <button onclick="exportData()" class="flex items-center gap-2 bg-slate-700 hover:bg-slate-600 px-4 py-2 rounded-lg text-slate-300 transition-colors border border-slate-600">
+                <span>💾</span> 匯出紀錄
+            </button>
+            <label class="flex items-center gap-2 bg-slate-700 hover:bg-slate-600 px-4 py-2 rounded-lg text-slate-300 transition-colors border border-slate-600 cursor-pointer">
+                <span>📂</span> 匯入紀錄
+                <input type="file" accept=".json" onchange="importData(event)" class="hidden">
+            </label>
+        </div>
+    </div>
+
+    <!-- 測驗一：離子記憶庫選單 -->
+    <div id="m1-setup" class="hidden game-panel z-10 w-full max-w-3xl p-5 md:p-8 rounded-2xl relative text-center">
+        <button onclick="showMainMenu()" class="absolute top-4 left-4 text-slate-400 hover:text-white transition-colors text-sm md:text-base bg-slate-800 p-2 rounded-lg">
+            ◀ 返回大廳
+        </button>
+        <h2 class="text-2xl md:text-3xl font-bold neon-text-blue mt-10 md:mt-6 mb-3">離子記憶庫 (共44個)</h2>
+        <p class="text-slate-300 mb-6 text-sm md:text-base">分為 2 個區域挑戰，請選擇正確的價數（電荷數）。</p>
+        
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-xl mx-auto" id="m1-zone-container">
+            <!-- JS 動態生成 2 個挑戰區塊 -->
+        </div>
+    </div>
+
+    <!-- 測驗一：遊戲畫面 -->
+    <div id="game-mode-1" class="hidden game-panel z-10 w-full max-w-3xl p-4 md:p-8 rounded-2xl relative flex flex-col min-h-[85vh] md:min-h-0">
+        <button onclick="showScreen('m1-setup')" class="absolute top-4 left-4 text-slate-400 hover:text-white transition-colors text-sm md:text-base bg-slate-800 p-2 rounded-lg">
+            ◀ 放棄挑戰
+        </button>
+        
+        <div class="text-center mt-12 md:mt-4 mb-4">
+            <h2 class="text-2xl md:text-3xl font-bold neon-text-blue mb-1">離子記憶庫</h2>
+            <p class="text-slate-400 text-sm">請選擇正確的價數（電荷數）</p>
+        </div>
+
+        <div class="flex justify-between items-center mb-4 bg-slate-800 p-3 rounded-lg border border-slate-700 text-sm md:text-base">
+            <div>進度: <span id="m1-progress" class="font-bold text-blue-400">0/0</span></div>
+            <div>錯誤: <span id="m1-mistake-count" class="font-bold text-red-400">0</span></div>
+        </div>
+
+        <div class="bg-slate-900 border-2 border-slate-700 rounded-xl p-6 flex flex-col items-center justify-center flex-grow mb-4 relative overflow-hidden shadow-inner min-h-[220px]">
+            <!-- 答對答錯的回饋畫面 -->
+            <div id="m1-feedback" class="absolute inset-0 flex flex-col items-center justify-center opacity-0 pointer-events-none transition-opacity duration-300 z-10 font-black backdrop-blur-md p-4 text-center">
+                <div id="m1-feedback-text" class="text-5xl md:text-6xl drop-shadow-lg mb-4"></div>
+                <div id="m1-feedback-correct-ans" class="bg-slate-800/95 border-2 border-slate-500 w-full max-w-sm rounded-xl p-4 hidden shadow-2xl">
+                    <!-- 動態載入正解內容 -->
+                </div>
+            </div>
+            
+            <div class="text-slate-400 mb-2 text-sm md:text-lg" id="m1-question-type">這個離子/原子團是幾價？</div>
+            <div id="m1-question-name" class="text-3xl md:text-5xl font-bold mb-3 text-white">載入中...</div>
+            <div id="m1-question-symbol" class="text-5xl md:text-7xl font-black text-yellow-300 chem drop-shadow-md"></div>
+            <div id="m1-question-hint" class="mt-4 text-xs md:text-sm px-4 py-1.5 rounded-full hidden font-bold"></div>
+        </div>
+
+        <!-- 8個選項網格 -->
+        <div class="grid grid-cols-2 gap-3 pb-2" id="m1-options">
+            <!-- JS 動態生成按鈕 -->
+        </div>
+    </div>
+
+    <!-- 測驗二：實戰題庫選單 -->
+    <div id="m2-setup" class="hidden game-panel z-10 w-full max-w-3xl p-5 md:p-8 rounded-2xl relative text-center">
+        <button onclick="showMainMenu()" class="absolute top-4 left-4 text-slate-400 hover:text-white transition-colors text-sm md:text-base bg-slate-800 p-2 rounded-lg">
+            ◀ 返回大廳
+        </button>
+        <h2 class="text-2xl md:text-3xl font-bold neon-text-purple mt-10 md:mt-6 mb-3">實戰題庫 (共50題)</h2>
+        <p class="text-slate-300 mb-6 text-sm md:text-base">收錄第六章精選試題。依序完成所有區域挑戰以獲取結業證書！</p>
+        
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 max-w-2xl mx-auto" id="m2-zone-container">
+            <!-- JS 動態生成 5 個挑戰區塊 -->
+        </div>
+    </div>
+
+    <!-- 測驗二：遊戲畫面 -->
+    <div id="game-mode-2" class="hidden game-panel z-10 w-full max-w-4xl p-4 md:p-8 rounded-2xl relative flex flex-col min-h-[90vh] md:min-h-0">
+        <button onclick="showScreen('m2-setup')" class="absolute top-4 left-4 text-slate-400 hover:text-white transition-colors text-sm md:text-base bg-slate-800 p-2 rounded-lg">
+            ◀ 放棄挑戰
+        </button>
+        
+        <div class="flex justify-between items-center mt-12 md:mt-4 mb-4 bg-slate-800 p-3 rounded-lg border border-slate-700 text-sm md:text-base">
+            <div>題號: <span id="m2-progress" class="font-bold text-purple-400">1/10</span></div>
+            <div>該區錯誤: <span id="m2-mistake-count" class="font-bold text-red-400">0</span></div>
+        </div>
+
+        <!-- 題目區 -->
+        <div class="bg-slate-900 border-2 border-slate-700 rounded-xl p-5 md:p-8 mb-4 shadow-inner text-base md:text-xl text-white chem leading-relaxed min-h-[100px]" id="m2-question-text">
+            載入中...
+        </div>
+
+        <!-- 選項區 -->
+        <div class="flex flex-col gap-2.5 mb-4" id="m2-options">
+            <!-- JS 動態生成 -->
+        </div>
+
+        <!-- 詳解區 (預設隱藏) -->
+        <div id="m2-explanation-box" class="hidden bg-slate-800 border-l-4 border-blue-500 p-4 rounded-r-lg mb-4 shadow-lg">
+            <h4 class="text-blue-400 font-bold mb-2 flex items-center gap-2 text-sm md:text-base">
+                <span>💡</span> 實驗分析 (詳解)
+            </h4>
+            <div id="m2-explanation-text" class="text-slate-200 chem text-sm md:text-base leading-relaxed"></div>
+        </div>
+
+        <!-- 下一題按鈕 -->
+        <div class="mt-auto text-right pb-2">
+            <button id="m2-next-btn" onclick="nextM2Question()" class="hidden btn-lab bg-green-600 text-white px-6 py-3 md:px-8 md:py-3 rounded-xl font-bold text-base md:text-lg w-full md:w-auto shadow-[0_0_10px_rgba(34,197,94,0.3)]">
+                下一題 ➔
+            </button>
+        </div>
+    </div>
+
+    <!-- 結算畫面 (共用) -->
+    <div id="result-screen" class="hidden game-panel z-20 w-full max-w-3xl p-5 md:p-8 rounded-2xl relative text-center max-h-[95vh] flex flex-col">
+        <h2 id="result-title" class="text-3xl md:text-4xl font-bold mb-3 mt-2"></h2>
+        <p id="result-subtitle" class="text-sm md:text-lg text-slate-300 mb-4"></p>
+        
+        <div id="mistakes-container" class="hidden text-left flex-grow overflow-hidden flex flex-col mb-4">
+            <h3 class="text-lg md:text-xl text-red-400 font-bold mb-2 border-b border-red-900 pb-2">❌ 實驗失敗紀錄 (必須修正！)</h3>
+            <div id="mistakes-list" class="flex-grow overflow-y-auto bg-slate-900 p-3 md:p-4 rounded-lg border border-slate-700 text-slate-300 chem space-y-3 custom-scrollbar">
+                <!-- JS 生成錯題 -->
+            </div>
+            <p class="text-yellow-400 mt-3 font-bold text-center bg-yellow-900/40 p-2 rounded-lg text-xs md:text-sm">
+                ⚠️ 警告：必須重新進行錯誤實驗，直到完全正確才能通過！
+            </p>
+        </div>
+
+        <div class="flex flex-col md:flex-row justify-center gap-3 mt-auto">
+            <button id="btn-retry-mistakes" class="hidden btn-lab bg-red-600 text-white px-6 py-3 md:py-4 rounded-xl text-base md:text-lg font-bold shadow-[0_0_15px_rgba(220,38,38,0.5)] w-full md:w-auto">
+                🔄 重新測驗錯題
+            </button>
+            <button id="btn-return-menu" onclick="showMainMenu()" class="btn-lab bg-slate-600 text-white px-6 py-3 md:py-4 rounded-xl text-base md:text-lg w-full md:w-auto">
+                返回大廳
+            </button>
+            <button id="btn-return-m1-zone" onclick="showScreen('m1-setup')" class="hidden btn-lab bg-slate-600 text-white px-6 py-3 md:py-4 rounded-xl text-base md:text-lg w-full md:w-auto">
+                返回記憶庫選單
+            </button>
+            <button id="btn-return-m2-zone" onclick="showScreen('m2-setup')" class="hidden btn-lab bg-slate-600 text-white px-6 py-3 md:py-4 rounded-xl text-base md:text-lg w-full md:w-auto">
+                返回題庫選單
+            </button>
+        </div>
+    </div>
+
+    <!-- 結業證書畫面 (隱藏版彩蛋) -->
+    <div id="certificate-screen" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4" style="background: rgba(0,0,0,0.85); backdrop-filter: blur(8px);">
+        <div class="bg-[#fef9c3] text-[#451a03] max-w-2xl w-full p-2 rounded-lg shadow-[0_0_50px_rgba(251,191,36,0.6)] relative overflow-hidden">
+            <!-- 內框 -->
+            <div class="border-4 border-[#b45309] p-6 md:p-10 text-center relative border-double h-full w-full flex flex-col justify-center items-center">
+                <div class="absolute top-3 left-3 text-2xl md:text-4xl">🎓</div>
+                <div class="absolute top-3 right-3 text-2xl md:text-4xl">🧪</div>
+                
+                <h1 class="text-2xl md:text-4xl font-black mb-1 text-[#92400e]">瘋狂離子實驗室<br>結業證書</h1>
+                <p class="text-[#78350f] text-sm md:text-base font-bold mb-6">Certificate of Chemical Excellence</p>
+                
+                <p class="text-base md:text-xl mb-4">茲證明 <strong>8上6-4化合物 挑戰者</strong></p>
+                <p class="text-lg md:text-2xl font-bold mb-4 text-[#b45309]">已成功突破所有戰鬥區域</p>
+                <p class="text-sm md:text-base mb-8 leading-relaxed max-w-md mx-auto">
+                    完美完成 2 區離子記憶與 5 區實戰考驗。<br>
+                    精通所有元素、化合物與離子觀念，特頒此證！
+                </p>
+                
+                <div class="flex justify-center w-full mt-4 md:mt-8 mb-2">
+                    <div class="text-center">
+                        <div class="border-b border-[#92400e] pb-1 px-4 md:px-8 mb-1 font-['cursive'] text-xl md:text-2xl">Crazy Lab AI</div>
+                        <div class="text-xs md:text-sm font-bold">實驗室首席指導 AI</div>
+                    </div>
+                </div>
+
+                <!-- 蓋章動畫 -->
+                <div class="stamp absolute bottom-8 right-6 md:bottom-12 md:right-12 border-4 border-red-700 text-red-700 rounded-full w-24 h-24 md:w-32 md:h-32 flex items-center justify-center text-xl md:text-2xl font-black shadow-sm transform -rotate-12 bg-red-50/50">
+                    <span class="border-t-2 border-b-2 border-red-700 py-1">PASSED</span>
+                </div>
+            </div>
+        </div>
+        <button onclick="document.getElementById('certificate-screen').classList.add('hidden')" class="absolute top-4 right-4 text-white text-4xl hover:text-gray-300 w-12 h-12 flex items-center justify-center bg-black/50 rounded-full">×</button>
+    </div>
+
+    <script>
+        // ----------------- 資料區：離子與題庫 -----------------
+        const positiveIons = [
+            { name: "氫", symbol: "H", charge: 1, html: "H<sup>+</sup>" },
+            { name: "鋰", symbol: "Li", charge: 1, html: "Li<sup>+</sup>" },
+            { name: "鈉", symbol: "Na", charge: 1, html: "Na<sup>+</sup>" },
+            { name: "鉀", symbol: "K", charge: 1, html: "K<sup>+</sup>" },
+            { name: "銀", symbol: "Ag", charge: 1, html: "Ag<sup>+</sup>" },
+            { name: "銨根", symbol: "NH4", charge: 1, html: "NH<sub>4</sub><sup>+</sup>", isPolyatomic: true },
+            { name: "亞銅", symbol: "Cu", charge: 1, html: "Cu<sup>+</sup>" },
+            { name: "鈹", symbol: "Be", charge: 2, html: "Be<sup>2+</sup>" },
+            { name: "鎂", symbol: "Mg", charge: 2, html: "Mg<sup>2+</sup>" },
+            { name: "鈣", symbol: "Ca", charge: 2, html: "Ca<sup>2+</sup>" },
+            { name: "鋇", symbol: "Ba", charge: 2, html: "Ba<sup>2+</sup>" },
+            { name: "鉛", symbol: "Pb", charge: 2, html: "Pb<sup>2+</sup>" },
+            { name: "亞鐵", symbol: "Fe", charge: 2, html: "Fe<sup>2+</sup>" },
+            { name: "亞鈷", symbol: "Co", charge: 2, html: "Co<sup>2+</sup>" },
+            { name: "銅", symbol: "Cu", charge: 2, html: "Cu<sup>2+</sup>", colorHint: "藍色" },
+            { name: "鋅", symbol: "Zn", charge: 2, html: "Zn<sup>2+</sup>" },
+            { name: "硼", symbol: "B", charge: 3, html: "B<sup>3+</sup>" },
+            { name: "鋁", symbol: "Al", charge: 3, html: "Al<sup>3+</sup>" },
+            { name: "鐵", symbol: "Fe", charge: 3, html: "Fe<sup>3+</sup>" },
+            { name: "碳", symbol: "C", charge: 4, html: "C<sup>4+</sup>" },
+            { name: "矽", symbol: "Si", charge: 4, html: "Si<sup>4+</sup>" }
+        ];
+
+        const negativeIons = [
+            { name: "氟", symbol: "F", charge: -1, html: "F<sup>-</sup>" },
+            { name: "氯", symbol: "Cl", charge: -1, html: "Cl<sup>-</sup>" },
+            { name: "溴", symbol: "Br", charge: -1, html: "Br<sup>-</sup>" },
+            { name: "碘", symbol: "I", charge: -1, html: "I<sup>-</sup>" },
+            { name: "醋酸根", symbol: "CH3COO", charge: -1, html: "CH<sub>3</sub>COO<sup>-</sup>", isPolyatomic: true },
+            { name: "氫氧根", symbol: "OH", charge: -1, html: "OH<sup>-</sup>", isPolyatomic: true },
+            { name: "過錳酸根", symbol: "MnO4", charge: -1, html: "MnO<sub>4</sub><sup>-</sup>", isPolyatomic: true },
+            { name: "硝酸根", symbol: "NO3", charge: -1, html: "NO<sub>3</sub><sup>-</sup>", isPolyatomic: true },
+            { name: "氧", symbol: "O", charge: -2, html: "O<sup>2-</sup>" },
+            { name: "硫", symbol: "S", charge: -2, html: "S<sup>2-</sup>" },
+            { name: "碳酸根", symbol: "CO3", charge: -2, html: "CO<sub>3</sub><sup>2-</sup>", isPolyatomic: true },
+            { name: "鉻酸根", symbol: "CrO4", charge: -2, html: "CrO<sub>4</sub><sup>2-</sup>", isPolyatomic: true, colorHint: "黃色" },
+            { name: "二鉻酸根", symbol: "Cr2O7", charge: -2, html: "Cr<sub>2</sub>O<sub>7</sub><sup>2-</sup>", isPolyatomic: true, colorHint: "橙色" },
+            { name: "硫代硫酸根", symbol: "S2O3", charge: -2, html: "S<sub>2</sub>O<sub>3</sub><sup>2-</sup>", isPolyatomic: true },
+            { name: "硫酸根", symbol: "SO4", charge: -2, html: "SO<sub>4</sub><sup>2-</sup>", isPolyatomic: true },
+            { name: "焦硫酸根", symbol: "S2O7", charge: -2, html: "S<sub>2</sub>O<sub>7</sub><sup>2-</sup>", isPolyatomic: true },
+            { name: "亞硫酸根", symbol: "SO3", charge: -2, html: "SO<sub>3</sub><sup>2-</sup>", isPolyatomic: true },
+            { name: "磷酸根", symbol: "PO4", charge: -3, html: "PO<sub>4</sub><sup>3-</sup>", isPolyatomic: true },
+            { name: "硼酸根", symbol: "BO3", charge: -3, html: "BO<sub>3</sub><sup>3-</sup>", isPolyatomic: true },
+            { name: "氮", symbol: "N", charge: -3, html: "N<sup>3-</sup>" },
+            { name: "碳", symbol: "C", charge: -4, html: "C<sup>4-</sup>" },
+            { name: "矽", symbol: "Si", charge: -4, html: "Si<sup>4-</sup>" },
+            { name: "焦磷酸根", symbol: "P2O7", charge: -4, html: "P<sub>2</sub>O<sub>7</sub><sup>4-</sup>", isPolyatomic: true }
+        ];
+
+        const allIons = [...positiveIons, ...negativeIons]; // 共 44 個
+        const m1Zone1Pool = allIons.slice(0, 22);
+        const m1Zone2Pool = allIons.slice(22, 44);
+
+        // 完整收錄 第六章 綜合練習 1~50題
+        const quizBank = [
+            { q: "某液體在定壓下加熱至沸騰，又繼續加熱，發現溫度仍在上升，由此可判斷該液體為何？", options: ["必定是元素", "必定是化合物", "可能是純物質", "必定是混合物"], ans: 3, exp: "混合物沒有固定的沸點，加熱過程中溫度會持續改變。" },
+            { q: "甲加熱分解產生乙和丙，試問下列有關甲的敘述，何者正確？", options: ["甲為混合物", "甲為純物質", "甲必不是元素", "甲必不是化合物"], ans: 2, exp: "能被加熱分解成兩種物質(乙、丙)，代表甲一定是可以分解的物質(化合物或混合物)，所以甲『必定不是元素』。" },
+            { q: "關於非金屬的通性，下列何者錯誤？", options: ["在常溫常壓下，以固態、液態或氣態存在", "大多為銀灰色", "大多為熱及電的不良導體", "固態非金屬不具延展性"], ans: 1, exp: "金屬大多為銀灰色(除金、銅等)；非金屬顏色多樣，例如碳是黑色、硫是黃色、溴是紅棕色。" },
+            { q: "Au、Ag、Cu 三種金屬的導電性大小為何？", options: ["Au > Ag > Cu", "Ag > Au > Cu", "Au > Cu > Ag", "Ag > Cu > Au"], ans: 3, exp: "金屬導電性最佳前三名依序為：銀(Ag) > 銅(Cu) > 金(Au)。" },
+            { q: "已知某原子的原子核中含有2個質子和2個中子，則關於原子的敘述，下列何者正確？", options: ["原子序為4", "含有2個電子", "與氫原子互為同位素", "質子所帶的電荷是中子的2倍"], ans: 1, exp: "中性原子中，質子數 = 電子數。該原子有2個質子，故含有2個電子 (此為氦 He)。" },
+            { q: "關於元素和化合物的敘述，下列何者錯誤？", options: ["目前已發現的元素共有一百多種", "水與雙氧水的成分元素相同", "化合物的性質與組成它的成分元素性質不同", "元素有的單獨存在，有的經物理變化結合而產生新的物質"], ans: 3, exp: "元素結合成產生新物質(化合物)是屬於『化學變化』。" },
+            { q: "有甲、乙兩元素，其原子模型如圖(甲1p,乙1p1n)，則下列敘述何者錯誤？", options: ["甲、乙兩者化性相近，但物性不同", "甲、乙兩者稱同位素", "原子質量：乙>甲", "甲、乙元素符號為 He"], ans: 3, exp: "從質子數可知，甲和乙的質子數皆為1，屬於氫(H)的同位素，而非氦(He)。" },
+            { q: "關於原子的敘述，下列何者錯誤？", options: ["任何原子必由電子、質子、中子所組成", "原子的質量集中在原子核", "三種組成粒子之質量大小：質子≒中子>電子", "原子的大小是指電子運動的範圍"], ans: 0, exp: "並非所有原子都有中子，最常見的氫原子 (<sup>1</sup>H) 原子核內只有1個質子，沒有中子。" },
+            { q: "原子的體積主要決定於下列何者？", options: ["電子的大小", "原子核的直徑", "中子的大小", "電子的活動空間"], ans: 3, exp: "原子核體積極小，整個原子的大小主要由核外電子活動的範圍(軌域)所決定。" },
+            { q: "已知甲(12p,14n)、乙(13p,14n)、丙(12p,16n)。哪些原子的化學性質相近？", options: ["甲、乙", "乙、丙", "甲、丙", "皆相同"], ans: 2, exp: "化學性質由原子序(質子數)決定。甲和丙質子數皆為12，互為同位素，化性相近。" },
+            { q: "已知甲(12p,14n)、乙(13p,14n)、丙(12p,16n)。哪些原子的電子數相同？", options: ["甲、乙", "乙、丙", "甲、丙", "皆相同"], ans: 2, exp: "中性原子中，電子數 = 質子數。甲、丙質子數皆為12，故電子數相同。" },
+            { q: "已知甲(12p,14n)、乙(13p,14n)、丙(12p,16n)。三種原子質量的大小依序為何？", options: ["甲>乙>丙", "乙>丙>甲", "丙>甲>乙", "丙>乙>甲"], ans: 3, exp: "質量數 = 質子 + 中子。甲=26，乙=27，丙=28。故質量大小：丙 > 乙 > 甲。" },
+            { q: "元素特性表：丙在常溫常壓為氣態。常壓下沸點最低的是哪一元素？", options: ["甲(固)", "丙(氣)", "丁(液)", "戊(固)"], ans: 1, exp: "常溫下為氣態的物質，代表其沸點低於常溫，是選項中沸點最低的。" },
+            { q: "何者可能是汞？", options: ["甲(固,導電)", "乙(液,不導電)", "丙(氣)", "丁(液,導電)"], ans: 3, exp: "汞(水銀)在常溫下是唯一的『液態金屬』，具有導電性，符合丁的特性。" },
+            { q: "何者可能是硫？", options: ["甲(固,具延展,導電)", "乙(液,不導)", "戊(固,無延展,不導)", "己(固,具延展,導電)"], ans: 2, exp: "硫為固態非金屬，不具延展性(易碎)，且不導電、不導熱，符合戊。" },
+            { q: "何者可能是溴？", options: ["甲", "乙", "丁", "庚"], ans: 1, exp: "溴是常溫下唯一的『液態非金屬』，不導電，符合乙的特性。" },
+            { q: "關於質子、中子與電子的敘述，下列何者錯誤？", options: ["質子帶正電，中子不帶電，電子帶負電", "質子、中子在原子核中，電子在核外", "質量：中子與質子大約相同，電子最小", "發現早晚：質子最早，中子最晚，電子居中"], ans: 3, exp: "發現順序為：電子 (湯姆森) ➔ 質子 (拉塞福) ➔ 中子 (查兌克)。電子是最早被發現的。" },
+            { q: "關於化合物、混合物及純物質的敘述，下列何者正確？", options: ["三者均有一定的特性，如熔點、沸點", "三者的組織均非常均勻", "化合物是由兩種或兩種以上不同的原子所組成", "混合物是由兩種或兩種以上之化合物組成"], ans: 2, exp: "化合物的定義就是由兩種或兩種以上的元素(不同原子)以固定比例化合而成的純物質。" },
+            { q: "已知氯的元素符號表示法為 Cl(左上A,左下Z)，下列何者正確？", options: ["質量數 = A", "質子數 = A", "中子數 = Z - A", "電子數 = Z - A"], ans: 0, exp: "元素符號左上角 A 代表質量數；左下角 Z 代表原子序(質子數)。" },
+            { q: "根據道耳吞之原子說，古代的「鍊金術」失敗之原因為何？", options: ["所有化合物均由原子組成", "化學反應僅原子重新排列，不能產生新的原子", "不同元素的原子，其質量與性質不同", "化合物不可能分解出元素"], ans: 1, exp: "化學反應不會改變原子的種類，所以無法將廉價金屬(如鉛)轉變成金原子。" },
+            { q: "空氣成分(甲~庚)：甲含量居冠，乙次之，丙充氣球，己庚不固定。分類上屬於何者？", options: ["均為元素", "均為化合物", "甲~戊:元素，己、庚:化合物", "甲~戊:化合物，己、庚:元素"], ans: 2, exp: "甲(氮氣)、乙(氧氣)、丙(氦氣)、丁(氖氣)、戊(氬氣)皆為元素；己、庚(如CO2、水氣)為化合物。" },
+            { q: "下列敘述何者正確？", options: ["週期表中，同一族的元素其化學性質相似", "週期表中，同一族的元素其性質完全相同", "不同族的元素，其性質一定不相似", "鈉、鎂、鋁均為金屬元素，導電性佳，可歸為同一族"], ans: 0, exp: "週期表直行稱為『族』，同族的元素最外層電子數相同，化學性質相似。" },
+            { q: "取Na, K, Mg, Cu分別置入水杯。結果甲為浮在水面，甲有哪些元素？", options: ["Na、K", "Mg、Cu", "Na、Mg", "K、Cu"], ans: 0, exp: "鹼金族元素(鋰、鈉、鉀)的密度比水小，會浮在水面上反應。" },
+            { q: "承上題，沉入水中的金屬加入鹽酸後，丙會產生氣體，丙有哪種元素？", options: ["Na", "K", "Mg", "Cu"], ans: 2, exp: "鎂(Mg)和銅(Cu)密度大會沉入水中；鎂的活性大於氫，與鹽酸反應會產生氫氣。銅則不反應(丁)。" },
+            { q: "同一週期的元素，當由左而右依序排列時，下列何者錯誤？", options: ["原子序漸大", "核外電子數目愈多", "非金屬性質增加", "氧化物水溶液之鹼性愈強"], ans: 3, exp: "由左至右金屬性減弱、非金屬性增強，故其氧化物溶於水，酸性漸強，鹼性漸弱。" },
+            { q: "某元素經砂紙摩擦後呈銀白色，不與水反應，但與稀鹽酸可產生氫氣，該元素在週期表位置？", options: ["第16族，氧族", "第2族，鹼土族", "第1族，鹼金族", "第14族，碳族元素"], ans: 1, exp: "不與水反應(排除了鹼金族)，但與鹽酸反應產氫，這是鹼土金屬(第2族)如鎂的特性。" },
+            { q: "某元素X容易與氯反應生成 XCl<sub>3</sub>，與硫酸根結合，化學式可能為何？", options: ["XSO<sub>4</sub>", "X<sub>2</sub>SO<sub>4</sub>", "X<sub>2</sub>(SO<sub>4</sub>)<sub>3</sub>", "X(SO<sub>4</sub>)<sub>2</sub>"], ans: 2, exp: "由 XCl<sub>3</sub> 推得 X 為 +3 價；硫酸根 (SO<sub>4</sub>) 為 -2 價，交叉後得 X<sub>2</sub>(SO<sub>4</sub>)<sub>3</sub>。" },
+            { q: "下列哪一個化合物的化學式錯誤？", options: ["KCl", "HBr", "CaO<sub>2</sub>", "MgCl<sub>2</sub>"], ans: 2, exp: "鈣是+2價，氧是-2價，正確寫法為 CaO (氧化鈣)。CaO<sub>2</sub>非一般標準氧化物。" },
+            { q: "下列何者不可能存在？", options: ["(NH<sub>4</sub>)<sub>2</sub>SO<sub>4</sub>", "MgSO<sub>4</sub>", "Na<sub>2</sub>Ca", "Fe<sub>2</sub>(SO<sub>4</sub>)<sub>3</sub>"], ans: 2, exp: "Na(鈉)和Ca(鈣)皆為金屬陽離子，陽離子之間會互斥，無法結合形成離子化合物。" },
+            { q: "有關1個硫酸鈉分子 (Na<sub>2</sub>SO<sub>4</sub>) 的敘述，下列何者錯誤？", options: ["共計有 Na, S, O 三種原子", "共計有 7 個原子", "Na和S的個數比 = 2:1", "S和O的個數比 = 1:2"], ans: 3, exp: "分子內S有1個，O有4個，故S和O的個數比應為 1:4。" },
+            { q: "下列物質的燃燒生成物溶於水後，可使紅色石蕊試紙變成藍色的有哪些？(甲)氖(乙)鈉(丙)磷(丁)鎂(戊)硫", options: ["乙丁", "丙戊", "乙丁戊", "甲乙丁"], ans: 0, exp: "使紅色石蕊試紙變藍色代表『鹼性』。金屬氧化物溶於水呈鹼性，選項中金屬為乙(鈉)、丁(鎂)。" },
+            { q: "關於鋰、鈉、鉀三元素的性質敘述，下列何者錯誤？", options: ["因易氧化，且易與水反應，故須存於石油中", "三元素與水反應產生氣體具可燃性", "三元素活性大小相同", "氧化物之水溶液呈鹼性"], ans: 2, exp: "鹼金族元素越往下活性越大，活性大小：鉀 > 鈉 > 鋰，並非相同。" },
+            { q: "己、丁、戊三種元素(從表可知: 己為Si，丁為Br，戊為He)的熔點大小為何？", options: ["己 > 丁 > 戊", "丁 > 己 > 戊", "戊 > 丁 > 己", "戊 > 己 > 丁"], ans: 0, exp: "矽(己)為固態(高熔點)，溴(丁)為液態，氦(戊)為氣態(極低熔點)。故熔點：固態 > 液態 > 氣態。" },
+            { q: "下列哪一組元素都屬於金屬元素？(甲、乙、丙位於週期表左側 1,2族上)", options: ["甲、乙、丙", "甲、乙、丁", "甲、丙、丁", "乙、丙、丁"], ans: 0, exp: "週期表最左側第1, 2族 (扣除氫) 皆為金屬元素 (甲為Li, 乙為Be, 丙為Na)。" },
+            { q: "下列哪一組元素的化學性質差異性最大？", options: ["Li、K", "N、O", "Mg、Ca", "F、Br"], ans: 1, exp: "Li與K同族，Mg與Ca同族，F與Br同族。N與O位於不同族，化學性質差異最大。" },
+            { q: "關於鋰、鈉、鉀三元素的共同性質，下列何者錯誤？", options: ["活性隨原子序的增加而愈大", "儲於石油中，避免氧化變質", "投入水中生氫氣，燃燒速率為：鋰>鈉>鉀", "三者密度皆比水小，均浮於水面上"], ans: 2, exp: "活性是鉀>鈉>鋰，故與水反應產生氫氣及燃燒的劇烈程度應為：鉀 > 鈉 > 鋰。" },
+            { q: "關於道耳吞原子說的敘述，下列何者錯誤？", options: ["一切物質由原子組成，原子不能再分割", "相同元素的原子，其質量與大小均相同", "化合物是由不同原子以固定的比例組成的", "原子是由它的外表形狀來決定和分類"], ans: 3, exp: "原子的種類與分類是由其『質量和性質』決定，而不是由外表形狀決定。" },
+            { q: "關於葡萄糖的敘述，下列何者錯誤？", options: ["C<sub>6</sub>H<sub>12</sub>O<sub>6</sub> 為葡萄糖的分子式", "葡萄糖是由3種原子組成", "1個葡萄糖分子由24個原子組成", "葡萄糖分子式亦可改寫為 3CH<sub>2</sub>O"], ans: 3, exp: "分子式必須表達真實的原子總數，不可隨意約分為簡式(CH<sub>2</sub>O)來表示一個分子。" },
+            { q: "關於週期表的敘述，下列何者正確？", options: ["共有18週期，7族", "同週期元素化學性質相似", "同族元素化學性質相似", "同週期元素愈靠左，質子數愈多"], ans: 2, exp: "週期表有 7 週期、18 族。同一族直列的元素化學性質相似。越靠左質子數越少。" },
+            { q: "水分子(H<sub>2</sub>O)是由氫與氧原子所組成，水分子的性質為何？", options: ["與氫原子、氧原子性質完全不同", "與氫原子、氧原子性質完全相同", "與氫分子相同，與氧分子不同", "與氫分子、氧分子性質完全相同"], ans: 0, exp: "化合物的性質與組成它的成分元素性質『完全不同』，水不具備氫氣的可燃性與氧氣的助燃性。" },
+            { q: "若圖中黑白圓球代表不同原子，下列何種圖示物質是元素？", options: ["兩顆同色圓球結合", "黑白兩色圓球結合", "三顆不同色結合", "兩對黑白圓球"], ans: 0, exp: "元素必須是由『同一種原子』所組成，圖示中只有兩顆同色圓球結合的屬於元素(雙原子分子)。" },
+            { q: "CO及CO<sub>2</sub>，若組成兩者所需『總原子數目』相同時，可組成的分子數目比為何？", options: ["1:1", "2:3", "3:2", "2:1"], ans: 2, exp: "CO含2個原子，CO<sub>2</sub>含3個原子。取最小公倍數6。6個原子可組3個CO或2個CO<sub>2</sub>，比值為 3:2。" },
+            { q: "下列敘述何者正確？", options: ["鋁、鐵與水作用後，會產生鹼性物質", "鋅投入稀鹽酸的反應比鎂劇烈", "銅不會與水或稀鹽酸反應", "鎂、鋁、鐵、銅、鉛被歸類為鹼金族"], ans: 2, exp: "銅的活性極小，小於氫，因此不會與水或稀鹽酸發生反應產生氫氣。" },
+            { q: "參考表中氫(量1,序1)與氧(量16,序8)，一個水分子(H<sub>2</sub>O)共計有多少個中子？", options: ["2", "8", "16", "24"], ans: 1, exp: "中子數=質量數-原子序。H中子=1-1=0。O中子=16-8=8。H<sub>2</sub>O 中子總和 = 0*2 + 8*1 = 8。" },
+            { q: "電中性原子有甲、乙、丙，甲乙質量大於丙，乙丙個數同，甲乙個數不同，則甲、乙、丙電性為何？", options: ["不帶電、帶正電、帶負電", "帶正電、不帶電、帶負電", "不帶電、帶負電、帶正電", "帶正電、帶負電、不帶電"], ans: 0, exp: "質量最小的丙是電子(負)。中性原子中，電子數=質子數，故乙是質子(正)。甲是中子(不帶電)。" },
+            { q: "多少種物質屬元素？自來水、水銀、紅磷、氯化鈉、鋼、氧化汞、硝酸鋇、空氣、氦氣、臭氧、碳酸氫鈉", options: ["3", "4", "5", "6"], ans: 1, exp: "元素有 4 種：水銀(Hg)、紅磷(P)、氦氣(He)、臭氧(O<sub>3</sub>)。其他為化合物或混合物。" },
+            { q: "下列物質化學式，何者有誤？", options: ["硝酸銅 Cu(NO<sub>3</sub>)<sub>2</sub>", "碳酸銨 NH<sub>4</sub>CO<sub>3</sub>", "氫氧化鈣 Ca(OH)<sub>2</sub>", "氯化鈣 CaCl<sub>2</sub>"], ans: 1, exp: "銨根(NH<sub>4</sub>)為+1價，碳酸根(CO<sub>3</sub>)為-2價，正確化學式應為 (NH<sub>4</sub>)<sub>2</sub>CO<sub>3</sub>。" },
+            { q: "關於合金的敘述，下列何者錯誤？", options: ["黃銅是由銅、鋅組成的合金", "白金是由金、銀組成的合金", "24K金是100%的黃金", "青銅是由銅、錫組成的合金"], ans: 1, exp: "白金是純物質『鉑 (Pt)』，而不是金和銀的合金。K金(18K等)才是合金。" },
+            { q: "三硫化二砷(As<sub>2</sub>S<sub>3</sub>)，As質量數為75，S質子與中子均為16，求其質量數總和為多少？", options: ["246", "150", "99", "75"], ans: 0, exp: "S 質量數 = 16+16=32。As<sub>2</sub>S<sub>3</sub> 質量數總和 = (75*2) + (32*3) = 150 + 96 = 246。" },
+            { q: "一般化學反應後，原子模型中組成原子的基本粒子會有何種變化？", options: ["質子數會減少", "電子數量會有變化", "中子數必增加", "中子數必減少"], ans: 1, exp: "一般化學反應只是原子的重新排列，透過『電子的得失或共用』來形成鍵結，質子與中子絕不改變。" }
+        ];
+
+        const screens = ['main-menu', 'm1-setup', 'game-mode-1', 'm2-setup', 'game-mode-2', 'result-screen', 'certificate-screen'];
+        
+        // 玩家進度
+        let xp = 0;
+        let m1_zonesCompleted = [false, false]; // 2區
+        let m2_zonesCompleted = [false, false, false, false, false]; // 5區
+        
+        let m1_currentZoneIndex = -1;
+        let m2_currentZoneIndex = -1;
+
+        // M1 變數
+        let m1_queue = [];
+        let m1_mistakes = []; 
+        let m1_currentIon = null;
+        let m1_totalQuestions = 0;
+        let m1_questionCount = 0;
+        let m1_isAnswering = false;
+
+        // M2 變數
+        let m2_pool = [];
+        let m2_currentIndex = 0;
+        let m2_mistakes = [];
+        let m2_totalQuestions = 0;
+        let m2_answered = false;
+
+        function shuffle(array) {
+            let currentIndex = array.length, randomIndex;
+            while (currentIndex != 0) {
+                randomIndex = Math.floor(Math.random() * currentIndex);
+                currentIndex--;
+                [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+            }
+            return array;
+        }
+
+        function showScreen(screenId) {
+            screens.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.add('hidden');
+            });
+            const target = document.getElementById(screenId);
+            if (target) {
+                target.classList.remove('hidden');
+                window.scrollTo(0,0);
+            }
+        }
+
+        function showMainMenu() { 
+            updateGlobalXPBar();
+            showScreen('main-menu'); 
+        }
+
+        function updateGlobalXPBar() {
+            const bar = document.getElementById('global-xp-bar');
+            const txt = document.getElementById('global-xp-text');
+            // 總 XP 700 (M1 200 + M2 500)
+            const percent = Math.min((xp / 700) * 100, 100);
+            bar.style.width = `${percent}%`;
+            txt.textContent = `${xp} / 700`;
+        }
+
+        function checkCertificate() {
+            const m1Done = m1_zonesCompleted.every(zone => zone === true);
+            const m2Done = m2_zonesCompleted.every(zone => zone === true);
+            if (m1Done && m2Done) {
+                setTimeout(() => {
+                    document.getElementById('certificate-screen').classList.remove('hidden');
+                }, 800);
+            }
+        }
+
+        function exportData() {
+            const data = { xp, m1_zonesCompleted, m2_zonesCompleted };
+            const blob = new Blob([JSON.stringify(data)], {type: "application/json"});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            
+            const date = new Date();
+            const yyyy = date.getFullYear();
+            const mm = String(date.getMonth() + 1).padStart(2, '0');
+            const dd = String(date.getDate()).padStart(2, '0');
+            const dateString = `${yyyy}${mm}${dd}`;
+            
+            a.href = url;
+            a.download = `瘋狂離子實驗室_8上6-4化合物_${dateString}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function importData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    xp = data.xp || 0;
+                    m1_zonesCompleted = data.m1_zonesCompleted || [false, false];
+                    m2_zonesCompleted = data.m2_zonesCompleted || [false, false, false, false, false];
+                    updateGlobalXPBar();
+                    
+                    // 顯示個簡單的自製提示框代替 alert
+                    const fBack = document.getElementById('m1-feedback');
+                    const fText = document.getElementById('m1-feedback-text');
+                    const fAns = document.getElementById('m1-feedback-correct-ans');
+                    fText.innerHTML = '<span class="text-green-500 text-3xl">📂 紀錄匯入成功！</span>';
+                    fAns.classList.add('hidden');
+                    fBack.style.backgroundColor = 'rgba(30,41,59,0.9)';
+                    fBack.classList.remove('opacity-0');
+                    setTimeout(() => fBack.classList.add('opacity-0'), 1500);
+                    
+                } catch(err) {
+                    console.error(err);
+                }
+            };
+            reader.readAsText(file);
+            // Reset input so the same file can be loaded again if needed
+            event.target.value = ''; 
+        }
+
+        function setupMode1() {
+            const container = document.getElementById('m1-zone-container');
+            container.innerHTML = '';
+            
+            for (let i = 0; i < 2; i++) {
+                const isCompleted = m1_zonesCompleted[i];
+                const btn = document.createElement('button');
+                
+                if (isCompleted) {
+                    btn.className = 'btn-lab bg-green-900/40 text-green-300 border-2 border-green-600 py-5 rounded-xl flex flex-col items-center relative overflow-hidden';
+                    btn.innerHTML = `
+                        <span class="text-xl font-bold mb-1">第 ${i + 1} 區 (已完成)</span>
+                        <span class="text-xs">22 個離子</span>
+                        <div class="absolute -right-3 -top-3 text-5xl opacity-20">✔</div>
+                    `;
+                } else {
+                    btn.className = 'btn-lab bg-slate-800 hover:bg-slate-700 text-white border border-blue-500/50 hover:border-blue-400 py-5 rounded-xl flex flex-col items-center shadow-[0_0_10px_rgba(59,130,246,0.2)]';
+                    btn.innerHTML = `
+                        <span class="text-xl font-bold mb-1 text-blue-300">挑戰 第 ${i + 1} 區</span>
+                        <span class="text-xs text-slate-400">22 個離子</span>
+                    `;
+                }
+                btn.onclick = () => startM1Zone(i);
+                container.appendChild(btn);
+            }
+            showScreen('m1-setup');
+        }
+
+        function startM1Zone(index) {
+            m1_currentZoneIndex = index;
+            m1_mistakes = [];
+            const pool = index === 0 ? m1Zone1Pool : m1Zone2Pool;
+            startM1Queue(pool);
+        }
+
+        function startM1Queue(ionArray) {
+            m1_queue = shuffle([...ionArray]);
+            m1_totalQuestions = m1_queue.length;
+            m1_questionCount = 0;
+            updateM1UI();
+            
+            const optionsContainer = document.getElementById('m1-options');
+            optionsContainer.innerHTML = '';
+            [-4, -3, -2, -1, 1, 2, 3, 4].forEach(charge => {
+                const btn = document.createElement('button');
+                const chargeText = (charge > 0 ? '+' : '') + charge;
+                btn.className = 'btn-lab bg-slate-700 hover:bg-slate-600 text-white text-lg md:text-2xl font-bold py-3 md:py-4 rounded-xl border border-slate-500 shadow-sm';
+                btn.innerHTML = `${chargeText} 價`;
+                btn.onclick = () => checkM1Answer(charge);
+                optionsContainer.appendChild(btn);
+            });
+
+            showScreen('game-mode-1');
+            nextM1Question();
+        }
+
+        function updateM1UI() {
+            document.getElementById('m1-progress').textContent = `${m1_questionCount}/${m1_totalQuestions}`;
+            document.getElementById('m1-mistake-count').textContent = m1_mistakes.length;
+        }
+
+        function nextM1Question() {
+            if (m1_queue.length === 0) {
+                handleM1End();
+                return;
+            }
+            m1_currentIon = m1_queue.pop();
+            m1_questionCount++;
+            m1_isAnswering = false;
+            updateM1UI();
+
+            document.getElementById('m1-question-name').textContent = m1_currentIon.name + (m1_currentIon.isPolyatomic ? "" : "離子");
+            let symbolHtml = m1_currentIon.html.split('<sup>')[0]; // 隱藏電荷
+            document.getElementById('m1-question-symbol').innerHTML = symbolHtml;
+
+            const hintEl = document.getElementById('m1-question-hint');
+            if (m1_currentIon.colorHint) {
+                hintEl.textContent = `💡 提示：${m1_currentIon.colorHint}`;
+                hintEl.style.backgroundColor = m1_currentIon.colorHint === '藍色' ? 'rgba(30, 58, 138, 0.8)' : (m1_currentIon.colorHint === '黃色' ? 'rgba(133, 77, 14, 0.8)' : 'rgba(154, 52, 18, 0.8)');
+                hintEl.classList.remove('hidden');
+            } else {
+                hintEl.classList.add('hidden');
+            }
+        }
+
+        function checkM1Answer(selectedCharge) {
+            if (m1_isAnswering) return;
+            m1_isAnswering = true;
+
+            const isCorrect = selectedCharge === m1_currentIon.charge;
+            const feedbackEl = document.getElementById('m1-feedback');
+            const fText = document.getElementById('m1-feedback-text');
+            const fAns = document.getElementById('m1-feedback-correct-ans');
+
+            const chargeStr = m1_currentIon.charge > 0 ? `+${m1_currentIon.charge}` : m1_currentIon.charge;
+            let symbolHtml = m1_currentIon.html.split('<sup>')[0];
+
+            if (isCorrect) {
+                fText.innerHTML = '<span class="text-green-500 drop-shadow-[0_0_15px_rgba(34,197,94,0.9)]">正確！</span>';
+                fAns.classList.add('hidden');
+                feedbackEl.style.backgroundColor = 'rgba(20,83,45,0.85)'; // 更深的綠色背景
+                
+                feedbackEl.classList.remove('opacity-0');
+                setTimeout(() => {
+                    feedbackEl.classList.add('opacity-0');
+                    nextM1Question();
+                }, 500); // 正確時縮短動畫
+            } else {
+                // 加入錯題清單
+                if (!m1_mistakes.some(i => i.name === m1_currentIon.name)) {
+                    m1_mistakes.push(m1_currentIon);
+                }
+                
+                fText.innerHTML = '<span class="text-red-500 drop-shadow-[0_0_15px_rgba(239,68,68,0.9)]">錯誤</span>';
+                
+                // 強化正解顯示：連同題目一起顯示
+                fAns.innerHTML = `
+                    <div class="text-slate-300 text-sm md:text-base mb-2 border-b border-slate-600 pb-2">
+                        ${m1_currentIon.name}${(m1_currentIon.isPolyatomic ? "" : "離子")} 
+                        <span class="chem text-lg font-bold text-white ml-1">${symbolHtml}</span>
+                    </div>
+                    <div class="text-xl md:text-2xl font-bold">正確為：<span class="text-yellow-400">${chargeStr} 價</span></div>
+                `;
+                fAns.classList.remove('hidden');
+                feedbackEl.style.backgroundColor = 'rgba(69,10,10,0.9)'; // 更深的紅色背景
+                
+                feedbackEl.classList.remove('opacity-0');
+                updateM1UI();
+
+                // 錯誤時停留 2.5 秒讓學生記住
+                setTimeout(() => {
+                    feedbackEl.classList.add('opacity-0');
+                    nextM1Question();
+                }, 2500);
+            }
+        }
+
+        function handleM1End() {
+            const title = document.getElementById('result-title');
+            const sub = document.getElementById('result-subtitle');
+            const mistakesContainer = document.getElementById('mistakes-container');
+            const mistakesList = document.getElementById('mistakes-list');
+            const retryBtn = document.getElementById('btn-retry-mistakes');
+            
+            document.getElementById('btn-return-menu').classList.add('hidden');
+            document.getElementById('btn-return-m2-zone').classList.add('hidden');
+            document.getElementById('btn-return-m1-zone').classList.remove('hidden');
+
+            showScreen('result-screen');
+            title.className = "text-2xl md:text-4xl font-bold mb-2 md:mb-4 " + (m1_mistakes.length === 0 ? "neon-text-green" : "neon-text-red");
+            
+            if (m1_mistakes.length === 0) {
+                title.textContent = `第 ${m1_currentZoneIndex + 1} 區 完美成功！`;
+                sub.textContent = "太不可思議了！您完全掌握了此區的離子價數！";
+                mistakesContainer.classList.add('hidden');
+                retryBtn.classList.add('hidden');
+
+                // 加 XP
+                if (m1_currentZoneIndex !== -1 && !m1_zonesCompleted[m1_currentZoneIndex]) {
+                    m1_zonesCompleted[m1_currentZoneIndex] = true;
+                    xp += 100;
+                    updateGlobalXPBar();
+                }
+                checkCertificate();
+            } else {
+                title.textContent = "實驗含有瑕疵";
+                sub.textContent = `您有 ${m1_mistakes.length} 個離子需要重新記憶。`;
+                mistakesContainer.classList.remove('hidden');
+                retryBtn.classList.remove('hidden');
+                
+                mistakesList.innerHTML = '';
+                m1_mistakes.forEach(ion => {
+                    const div = document.createElement('div');
+                    div.className = "flex justify-between items-center border-b border-slate-700 pb-2 text-sm md:text-base";
+                    const chargeStr = ion.charge > 0 ? `+${ion.charge}` : ion.charge;
+                    div.innerHTML = `
+                        <span>${ion.name}</span>
+                        <span class="font-bold text-yellow-400 chem">${ion.html} (${chargeStr} 價)</span>
+                    `;
+                    mistakesList.appendChild(div);
+                });
+
+                retryBtn.onclick = () => {
+                    // 將錯題作為新的題庫重新開始 (打亂順序)
+                    const nextQueue = [...m1_mistakes];
+                    m1_mistakes = []; 
+                    // -1 代表是重測模式，不加 XP
+                    m1_currentZoneIndex = -1; 
+                    startM1Queue(nextQueue);
+                };
+            }
+        }
+
+        function setupMode2() {
+            const container = document.getElementById('m2-zone-container');
+            container.innerHTML = '';
+            
+            for (let i = 0; i < 5; i++) {
+                const isCompleted = m2_zonesCompleted[i];
+                const btn = document.createElement('button');
+                const startQ = i * 10 + 1;
+                const endQ = i * 10 + 10;
+                
+                if (isCompleted) {
+                    btn.className = 'btn-lab bg-green-900/40 text-green-300 border-2 border-green-600 py-4 md:py-5 rounded-xl flex flex-col items-center relative overflow-hidden';
+                    btn.innerHTML = `
+                        <span class="text-lg md:text-xl font-bold mb-1">第 ${i + 1} 區 (已完成)</span>
+                        <span class="text-xs">第 ${startQ} ~ ${endQ} 題</span>
+                        <div class="absolute -right-3 -top-3 text-5xl opacity-20">✔</div>
+                    `;
+                } else {
+                    btn.className = 'btn-lab bg-slate-800 hover:bg-slate-700 text-white border border-purple-500/50 hover:border-purple-400 py-4 md:py-5 rounded-xl flex flex-col items-center shadow-[0_0_10px_rgba(168,85,247,0.2)]';
+                    btn.innerHTML = `
+                        <span class="text-lg md:text-xl font-bold mb-1 text-purple-300">挑戰 第 ${i + 1} 區</span>
+                        <span class="text-xs text-slate-400">第 ${startQ} ~ ${endQ} 題</span>
+                    `;
+                }
+                btn.onclick = () => startM2Zone(i);
+                container.appendChild(btn);
+            }
+            
+            showScreen('m2-setup');
+        }
+
+        function startM2Zone(index) {
+            m2_currentZoneIndex = index;
+            m2_mistakes = [];
+            // 依序取 10 題，不打亂
+            let pool = quizBank.slice(index * 10, index * 10 + 10);
+            startM2Queue(pool);
+        }
+
+        function startM2Queue(questionArray) {
+            m2_pool = questionArray;
+            m2_totalQuestions = m2_pool.length;
+            m2_currentIndex = 0;
+            updateM2UI();
+            showScreen('game-mode-2');
+            loadM2Question();
+        }
+
+        function updateM2UI() {
+            document.getElementById('m2-progress').textContent = `${m2_currentIndex + 1}/${m2_totalQuestions}`;
+            document.getElementById('m2-mistake-count').textContent = m2_mistakes.length;
+        }
+
+        function loadM2Question() {
+            m2_answered = false;
+            if (m2_currentIndex >= m2_totalQuestions) {
+                handleM2End();
+                return;
+            }
+            updateM2UI();
+
+            const qData = m2_pool[m2_currentIndex];
+            let qNumStr = "";
+            if (m2_totalQuestions === 10) { 
+                qNumStr = `${m2_currentZoneIndex * 10 + m2_currentIndex + 1}. `;
+            } else { 
+                qNumStr = `[重測] `;
+            }
+            
+            document.getElementById('m2-question-text').innerHTML = `${qNumStr}${qData.q}`;
+            
+            const optionsContainer = document.getElementById('m2-options');
+            optionsContainer.innerHTML = '';
+            
+            qData.options.forEach((opt, index) => {
+                const btn = document.createElement('button');
+                btn.className = 'quiz-opt btn-lab bg-slate-700 hover:bg-slate-600 border border-slate-500 text-white text-left px-4 py-3 md:px-6 md:py-4 rounded-xl text-sm md:text-lg w-full transition-colors flex items-start';
+                const letter = String.fromCharCode(65 + index); 
+                btn.innerHTML = `<span class="font-bold text-purple-300 mr-2 md:mr-3 mt-0.5 min-w-[20px] md:min-w-[24px]">${letter}.</span> <span class="chem leading-snug">${opt}</span>`;
+                btn.onclick = () => selectM2Answer(index, btn);
+                optionsContainer.appendChild(btn);
+            });
+
+            document.getElementById('m2-explanation-box').classList.add('hidden');
+            document.getElementById('m2-next-btn').classList.add('hidden');
+        }
+
+        function selectM2Answer(selectedIndex, btnElement) {
+            if (m2_answered) return; 
+            m2_answered = true;
+
+            const qData = m2_pool[m2_currentIndex];
+            const isCorrect = selectedIndex === qData.ans;
+            const optionsContainer = document.getElementById('m2-options');
+            const allBtns = optionsContainer.querySelectorAll('button');
+
+            allBtns.forEach(btn => btn.disabled = true);
+
+            if (isCorrect) {
+                btnElement.classList.add('correct');
+            } else {
+                btnElement.classList.add('wrong');
+                allBtns[qData.ans].classList.add('correct');
+                m2_mistakes.push(qData);
+                updateM2UI();
+            }
+
+            document.getElementById('m2-explanation-text').innerHTML = qData.exp;
+            document.getElementById('m2-explanation-box').classList.remove('hidden');
+            document.getElementById('m2-next-btn').classList.remove('hidden');
+            
+            // 自動滾動到底部以便看到下一題按鈕
+            setTimeout(() => {
+                const btn = document.getElementById('m2-next-btn');
+                btn.scrollIntoView({ behavior: 'smooth', block: 'end' });
+            }, 100);
+        }
+
+        function nextM2Question() {
+            m2_currentIndex++;
+            loadM2Question();
+        }
+
+        function handleM2End() {
+            const title = document.getElementById('result-title');
+            const sub = document.getElementById('result-subtitle');
+            const mistakesContainer = document.getElementById('mistakes-container');
+            const mistakesList = document.getElementById('mistakes-list');
+            const retryBtn = document.getElementById('btn-retry-mistakes');
+            
+            document.getElementById('btn-return-menu').classList.add('hidden');
+            document.getElementById('btn-return-m1-zone').classList.add('hidden');
+            document.getElementById('btn-return-m2-zone').classList.remove('hidden');
+
+            showScreen('result-screen');
+            title.className = "text-2xl md:text-4xl font-bold mb-2 md:mb-4 " + (m2_mistakes.length === 0 ? "neon-text-green" : "neon-text-purple");
+            
+            if (m2_mistakes.length === 0) {
+                // 區塊完美過關
+                title.textContent = `第 ${m2_currentZoneIndex + 1} 區 挑戰成功！`;
+                sub.textContent = "化學觀念完全正確！經驗值 (XP) 提升！";
+                mistakesContainer.classList.add('hidden');
+                retryBtn.classList.add('hidden');
+                
+                if (m2_currentZoneIndex !== -1 && !m2_zonesCompleted[m2_currentZoneIndex]) {
+                    m2_zonesCompleted[m2_currentZoneIndex] = true;
+                    xp += 100;
+                    updateGlobalXPBar();
+                }
+                checkCertificate();
+            } else {
+                title.textContent = "挑戰遇到瓶頸";
+                sub.textContent = `本區還有 ${m2_mistakes.length} 題觀念不夠熟悉。`;
+                mistakesContainer.classList.remove('hidden');
+                retryBtn.classList.remove('hidden');
+                
+                mistakesList.innerHTML = '';
+                m2_mistakes.forEach((qData, index) => {
+                    const div = document.createElement('div');
+                    div.className = "border-b border-slate-700 pb-3 mb-3 last:border-0 last:pb-0";
+                    const correctAnsText = qData.options[qData.ans];
+                    div.innerHTML = `
+                        <div class="font-bold text-sm md:text-base mb-1 text-slate-100">${index + 1}. ${qData.q}</div>
+                        <div class="text-green-400 font-bold mb-1 bg-green-900/20 p-1.5 rounded text-xs md:text-sm">✔ 正解：${correctAnsText}</div>
+                        <div class="text-slate-400 text-xs md:text-sm leading-relaxed">💡 詳解：${qData.exp}</div>
+                    `;
+                    mistakesList.appendChild(div);
+                });
+
+                retryBtn.onclick = () => {
+                    const nextQueue = [...m2_mistakes];
+                    m2_mistakes = []; 
+                    m2_currentZoneIndex = -1; // -1 代表重測，不加 XP
+                    startM2Queue(nextQueue);
+                };
+            }
+        }
+
+        function createBubbles() {
+            const container = document.getElementById('bubbles-container');
+            const colors = ['rgba(74,222,128,0.1)', 'rgba(96,165,250,0.1)', 'rgba(192,132,252,0.1)']; 
+            setInterval(() => {
+                const bubble = document.createElement('div');
+                bubble.classList.add('bubble');
+                const size = Math.random() * 30 + 10;
+                const left = Math.random() * 100;
+                const duration = Math.random() * 5 + 5;
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                
+                bubble.style.width = `${size}px`;
+                bubble.style.height = `${size}px`;
+                bubble.style.left = `${left}vw`;
+                bubble.style.animationDuration = `${duration}s`;
+                bubble.style.background = color;
+                
+                container.appendChild(bubble);
+                setTimeout(() => { bubble.remove(); }, duration * 1000);
+            }, 600); 
+        }
+
+        window.onload = () => {
+            createBubbles();
+            // 防止 iOS 雙擊縮放
+            document.addEventListener('dblclick', function(event) {
+                event.preventDefault();
+            }, { passive: false });
+        };
+    </script>
+</body>
+</html>
